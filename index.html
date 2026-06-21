@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Tier List</title>
+<style>
+  :root {
+    --bg: #1a1a1a;
+    --panel: #232323;
+    --panel-2: #2c2c2c;
+    --border: #3a3a3a;
+    --text: #e8e8e8;
+    --muted: #9a9a9a;
+    --accent: #4a9eff;
+    --danger: #e05a5a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  body { min-height: 100vh; display: flex; flex-direction: column; }
+
+  header {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 16px; border-bottom: 1px solid var(--border);
+    background: var(--panel); flex-wrap: wrap;
+  }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; font-weight: 600; }
+  button {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 13px;
+  }
+  button:hover { background: #353535; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #3a8eef; }
+  button.danger { color: var(--danger); }
+
+  main { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+
+  .tier {
+    display: flex; min-height: 160px;
+    border: 1px solid var(--border); background: var(--panel);
+  }
+  .tier-label {
+    width: 100px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px; font-weight: 700; color: #111;
+    cursor: text; padding: 4px; text-align: center; word-break: break-word;
+    user-select: none;
+  }
+  .tier-label[contenteditable="true"] { user-select: text; outline: 2px solid var(--accent); }
+  .tier-images {
+    flex: 1; display: flex; flex-wrap: wrap; align-content: flex-start;
+    gap: 4px; padding: 4px; min-height: 160px;
+    background: var(--panel-2);
+  }
+  .tier-images.drag-over { background: #3a3a3a; }
+  .tier-actions {
+    width: 36px; flex-shrink: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 4px; padding: 4px;
+    background: var(--panel); border-left: 1px solid var(--border);
+  }
+  .tier-actions button {
+    width: 28px; height: 28px; padding: 0; font-size: 14px; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .img-card {
+    cursor: grab; position: relative; border: 1px solid transparent;
+    line-height: 0;
+  }
+  .img-card img { display: block; height: 150px; width: auto; }
+  .img-card:hover { border-color: var(--accent); }
+  .img-card:active { cursor: grabbing; }
+  .img-card.dragging { opacity: 0.3; }
+
+  .drop-placeholder {
+    background: rgba(74, 158, 255, 0.2);
+    border: 2px dashed var(--accent);
+    border-radius: 2px;
+    flex-shrink: 0;
+    box-sizing: border-box;
+  }
+  .img-card .remove, .img-card .text-btn {
+    position: absolute;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: rgba(0,0,0,0.7); color: #fff; border: none;
+    font-size: 11px; line-height: 18px; padding: 0;
+    cursor: pointer; display: none; font-weight: bold;
+  }
+  .img-card .remove { top: 2px; right: 2px; }
+  .img-card .text-btn { top: 2px; left: 2px; }
+  .img-card:hover .remove, .img-card:hover .text-btn { display: block; }
+
+  .img-bubble {
+    position: absolute;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    padding: 3px 8px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: move;
+    user-select: none;
+    white-space: nowrap;
+    transform: translate(-50%, -50%);
+    max-width: calc(100% - 8px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+  }
+
+  .pool {
+    margin-top: 16px; border: 1px solid var(--border); background: var(--panel);
+    padding: 8px;
+  }
+  .pool h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; }
+  .pool-images {
+    display: flex; flex-wrap: wrap; gap: 4px; min-height: 100px;
+    background: var(--panel-2); padding: 4px;
+  }
+  .pool-images.drag-over { background: #3a3a3a; }
+  .pool-empty { color: var(--muted); font-size: 13px; padding: 36px; text-align: center; width: 100%; }
+
+  .file-drop-overlay {
+    position: fixed; inset: 0; background: rgba(74,158,255,0.15);
+    border: 4px dashed var(--accent); pointer-events: none;
+    display: none; align-items: center; justify-content: center;
+    font-size: 24px; color: var(--accent); z-index: 1000;
+  }
+  .file-drop-overlay.active { display: flex; }
+
+  .toast {
+    position: fixed; bottom: 20px; right: 20px;
+    background: var(--panel-2); border: 1px solid var(--border);
+    padding: 10px 16px; border-radius: 4px; font-size: 13px;
+    opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 100;
+  }
+  .toast.show { opacity: 1; }
+
+  .color-picker { width: 28px; height: 20px; padding: 0; border: 1px solid var(--border); border-radius: 2px; cursor: pointer; background: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tier List</h1>
+  <button id="addImagesBtn">+ Add Images</button>
+  <button id="addTierBtn">+ Add Tier</button>
+  <button id="captionsBtn" title="Populate captions on uncaptioned images using their filenames">Captions from filenames</button>
+  <span style="flex:1"></span>
+  <span id="imageCount" style="color: var(--muted); font-size: 12px; margin-right: 12px;"></span>
+  <span id="saveStatus" style="color: var(--muted); font-size: 12px; margin-right: 8px;"></span>
+  <button id="backupBtn" title="Download all tiers + images as a single .json file">Backup</button>
+  <button id="restoreBtn" title="Replace current state with a .json backup">Restore</button>
+  <button id="exportBtn" class="primary">Export JPG</button>
+  <button id="resetBtn" class="danger">Reset</button>
+  <input type="file" id="fileInput" accept="image/*" multiple style="display:none" />
+  <input type="file" id="restoreInput" accept="application/json,.json" style="display:none" />
+</header>
+
+<main>
+  <div id="tiers"></div>
+  <div class="pool">
+    <h2>Unranked</h2>
+    <div class="pool-images" id="pool" data-tier="pool"></div>
+  </div>
+</main>
+
+<div class="file-drop-overlay" id="dropOverlay">Drop images to add</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ===== IndexedDB helpers =====
+const DB_NAME = 'tierlist';
+const DB_VERSION = 1;
+const STORE = 'state';
+const STATE_KEY = 'current';
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function dbGet() {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readonly');
+    const req = tx.objectStore(STORE).get(STATE_KEY);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function dbSet(value) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).put(value, STATE_KEY);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// ===== State =====
+const DEFAULT_TIERS = [
+  { name: 'S', color: '#ff7f7f' },
+  { name: 'A', color: '#ffbf7f' },
+  { name: 'B', color: '#ffdf7f' },
+  { name: 'C', color: '#ffff7f' },
+  { name: 'D', color: '#bfff7f' },
+  { name: 'F', color: '#7fff7f' },
+];
+
+let state = {
+  tiers: [],  // [{id, name, color, imageIds:[]}]
+  pool: [],   // [imageId]
+  images: {}, // {id: {blob, name, url}}
+};
+let nextId = 1;
+const newId = () => 'id_' + (nextId++);
+
+function freshState() {
+  state = { tiers: [], pool: [], images: {} };
+  for (const t of DEFAULT_TIERS) {
+    state.tiers.push({ id: newId(), name: t.name, color: t.color, imageIds: [] });
+  }
+}
+
+// Blob URLs: regenerated on load (not persisted)
+function refreshImageUrls() {
+  for (const id in state.images) {
+    const img = state.images[id];
+    if (img.url) URL.revokeObjectURL(img.url);
+    img.url = URL.createObjectURL(img.blob);
+  }
+}
+
+async function loadState() {
+  const saved = await dbGet();
+  if (saved) {
+    state = saved;
+    // Compute nextId from existing ids
+    let maxId = 0;
+    const scan = (s) => { const m = /^id_(\d+)$/.exec(s); if (m) maxId = Math.max(maxId, +m[1]); };
+    state.tiers.forEach(t => scan(t.id));
+    Object.keys(state.images).forEach(scan);
+    nextId = maxId + 1;
+    refreshImageUrls();
+  } else {
+    freshState();
+  }
+}
+
+let saveTimer = null;
+function scheduleSave() {
+  if (saveTimer) clearTimeout(saveTimer);
+  setSaveStatus('Saving...');
+  saveTimer = setTimeout(async () => {
+    const toSave = {
+      tiers: state.tiers,
+      pool: state.pool,
+      images: {},
+    };
+    for (const id in state.images) {
+      const im = state.images[id];
+      toSave.images[id] = { blob: im.blob, name: im.name, annotation: im.annotation || null };
+    }
+    try {
+      await dbSet(toSave);
+      setSaveStatus('Saved');
+      setTimeout(() => setSaveStatus(''), 1200);
+    } catch (e) {
+      setSaveStatus('Save failed: ' + e.message);
+    }
+  }, 300);
+}
+
+function setSaveStatus(s) {
+  document.getElementById('saveStatus').textContent = s;
+}
+
+// ===== Rendering =====
+function render() {
+  const tiersEl = document.getElementById('tiers');
+  tiersEl.innerHTML = '';
+  state.tiers.forEach((tier, index) => {
+    tiersEl.appendChild(renderTier(tier, index));
+  });
+  renderPool();
+  updateImageCount();
+}
+
+function updateImageCount() {
+  const total = Object.keys(state.images).length;
+  const ranked = state.tiers.reduce((n, t) => n + t.imageIds.length, 0);
+  const unranked = state.pool.length;
+  const el = document.getElementById('imageCount');
+  el.textContent = total === 0
+    ? 'No images'
+    : `${total} image${total === 1 ? '' : 's'} (${ranked} ranked, ${unranked} unranked)`;
+}
+
+function renderTier(tier, index) {
+  const el = document.createElement('div');
+  el.className = 'tier';
+  el.dataset.tierId = tier.id;
+
+  // Label
+  const label = document.createElement('div');
+  label.className = 'tier-label';
+  label.style.background = tier.color;
+  label.textContent = tier.name;
+  label.title = 'Double-click to rename';
+  label.addEventListener('dblclick', () => {
+    label.contentEditable = 'true';
+    label.focus();
+    document.execCommand('selectAll', false, null);
+  });
+  label.addEventListener('blur', () => {
+    label.contentEditable = 'false';
+    const v = label.textContent.trim();
+    if (v) tier.name = v;
+    else label.textContent = tier.name;
+    scheduleSave();
+  });
+  label.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); label.blur(); }
+    if (e.key === 'Escape') { label.textContent = tier.name; label.blur(); }
+  });
+
+  // Color picker (invisible, anchored to label)
+  const colorInput = document.createElement('input');
+  colorInput.type = 'color';
+  colorInput.value = tier.color;
+  colorInput.className = 'color-picker';
+  colorInput.title = 'Change color';
+  colorInput.addEventListener('input', () => {
+    tier.color = colorInput.value;
+    label.style.background = tier.color;
+    scheduleSave();
+  });
+
+  // Image area
+  const imagesEl = document.createElement('div');
+  imagesEl.className = 'tier-images';
+  imagesEl.dataset.tier = tier.id;
+  setupDropZone(imagesEl, tier.id);
+  tier.imageIds.forEach(imgId => {
+    const card = makeImageCard(imgId);
+    if (card) imagesEl.appendChild(card);
+  });
+
+  // Actions sidebar
+  const actions = document.createElement('div');
+  actions.className = 'tier-actions';
+  actions.appendChild(colorInput);
+
+  const upBtn = document.createElement('button');
+  upBtn.textContent = '↑';
+  upBtn.title = 'Move tier up';
+  upBtn.disabled = index === 0;
+  upBtn.addEventListener('click', () => moveTier(index, -1));
+  actions.appendChild(upBtn);
+
+  const downBtn = document.createElement('button');
+  downBtn.textContent = '↓';
+  downBtn.title = 'Move tier down';
+  downBtn.disabled = index === state.tiers.length - 1;
+  downBtn.addEventListener('click', () => moveTier(index, 1));
+  actions.appendChild(downBtn);
+
+  const delBtn = document.createElement('button');
+  delBtn.textContent = '×';
+  delBtn.title = 'Delete tier (images return to pool)';
+  delBtn.addEventListener('click', () => deleteTier(tier.id));
+  actions.appendChild(delBtn);
+
+  el.appendChild(label);
+  el.appendChild(imagesEl);
+  el.appendChild(actions);
+  return el;
+}
+
+function renderPool() {
+  const poolEl = document.getElementById('pool');
+  poolEl.innerHTML = '';
+  setupDropZone(poolEl, 'pool');
+  if (state.pool.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'pool-empty';
+    empty.textContent = 'Drag images here, or click "+ Add Images" / drop image files anywhere on this page.';
+    poolEl.appendChild(empty);
+    return;
+  }
+  state.pool.forEach(imgId => {
+    const card = makeImageCard(imgId);
+    if (card) poolEl.appendChild(card);
+  });
+}
+
+function makeImageCard(imgId) {
+  const img = state.images[imgId];
+  if (!img) return null;
+  const card = document.createElement('div');
+  card.className = 'img-card';
+  card.draggable = true;
+  card.dataset.imageId = imgId;
+  card.title = img.name || '';
+  const imgEl = document.createElement('img');
+  imgEl.src = img.url;
+  imgEl.draggable = false;
+  card.appendChild(imgEl);
+
+  card.addEventListener('dragstart', (e) => {
+    e.dataTransfer.setData('text/plain', imgId);
+    e.dataTransfer.effectAllowed = 'move';
+    card.classList.add('dragging');
+    const r = card.getBoundingClientRect();
+    dragState = { imgId, w: r.width, h: r.height, sourceCard: card };
+    // Hide the source card from layout (after the browser captures the drag image)
+    setTimeout(() => { if (dragState && dragState.sourceCard === card) card.style.display = 'none'; }, 0);
+  });
+  card.addEventListener('dragend', () => {
+    card.style.display = '';
+    card.classList.remove('dragging');
+    removePlaceholder();
+    dragState = null;
+  });
+
+  const rm = document.createElement('button');
+  rm.className = 'remove';
+  rm.textContent = '×';
+  rm.title = 'Remove image';
+  rm.addEventListener('click', (e) => {
+    e.stopPropagation();
+    removeImage(imgId);
+  });
+  card.appendChild(rm);
+
+  const textBtn = document.createElement('button');
+  textBtn.className = 'text-btn';
+  textBtn.textContent = 'T';
+  textBtn.title = img.annotation ? 'Edit text (clear to remove)' : 'Add text';
+  textBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const fallback = stripExt(img.name || '');
+    const current = img.annotation ? img.annotation.text : fallback;
+    const next = prompt('Caption text (leave empty to remove):', current);
+    if (next === null) return;  // cancelled
+    if (next.trim() === '') {
+      img.annotation = null;
+    } else {
+      img.annotation = img.annotation
+        ? { ...img.annotation, text: next }
+        : { text: next, x: 0.5, y: 0.85 };
+    }
+    render();
+    scheduleSave();
+  });
+  card.appendChild(textBtn);
+
+  if (img.annotation) {
+    const bubble = document.createElement('div');
+    bubble.className = 'img-bubble';
+    bubble.textContent = img.annotation.text;
+    bubble.style.left = (img.annotation.x * 100) + '%';
+    bubble.style.top = (img.annotation.y * 100) + '%';
+    // Drag to reposition the bubble without triggering card drag
+    bubble.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      card.draggable = false;
+      const rect = card.getBoundingClientRect();
+      const startX = e.clientX, startY = e.clientY;
+      const initX = img.annotation.x, initY = img.annotation.y;
+      const onMove = (ev) => {
+        const nx = Math.max(0, Math.min(1, initX + (ev.clientX - startX) / rect.width));
+        const ny = Math.max(0, Math.min(1, initY + (ev.clientY - startY) / rect.height));
+        img.annotation.x = nx;
+        img.annotation.y = ny;
+        bubble.style.left = (nx * 100) + '%';
+        bubble.style.top = (ny * 100) + '%';
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        card.draggable = true;
+        scheduleSave();
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+    card.appendChild(bubble);
+  }
+
+  return card;
+}
+
+let dragState = null;       // { imgId, w, h, sourceCard }
+let placeholderEl = null;
+
+function ensurePlaceholder() {
+  if (!placeholderEl) {
+    placeholderEl = document.createElement('div');
+    placeholderEl.className = 'drop-placeholder';
+  }
+  if (dragState) {
+    placeholderEl.style.width = dragState.w + 'px';
+    placeholderEl.style.height = dragState.h + 'px';
+  }
+  return placeholderEl;
+}
+
+function removePlaceholder() {
+  if (placeholderEl && placeholderEl.parentNode) {
+    placeholderEl.parentNode.removeChild(placeholderEl);
+  }
+}
+
+function setupDropZone(el, targetTierId) {
+  el.addEventListener('dragover', (e) => {
+    if (!e.dataTransfer.types.includes('text/plain')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (!dragState) return;
+
+    const ph = ensurePlaceholder();
+    // Pick the child to insert before, based on cursor position
+    const x = e.clientX, y = e.clientY;
+    const cards = [...el.children].filter(c =>
+      c.classList && c.classList.contains('img-card') && c.style.display !== 'none');
+    let before = null;
+    for (const c of cards) {
+      const r = c.getBoundingClientRect();
+      if (y < r.top) { before = c; break; }
+      if (y < r.bottom && x < r.left + r.width / 2) { before = c; break; }
+    }
+    if (before) {
+      if (ph.nextSibling !== before) el.insertBefore(ph, before);
+    } else {
+      if (ph.parentNode !== el || ph.nextSibling !== null) el.appendChild(ph);
+    }
+  });
+
+  el.addEventListener('dragleave', (e) => {
+    // Only remove placeholder when leaving the container entirely
+    if (e.target === el && !el.contains(e.relatedTarget)) {
+      removePlaceholder();
+    }
+  });
+
+  el.addEventListener('drop', (e) => {
+    const imgId = e.dataTransfer.getData('text/plain');
+    if (!imgId || !state.images[imgId]) return;
+    e.preventDefault();
+    // Insertion index = number of real cards before the placeholder
+    let insertIndex;
+    if (placeholderEl && placeholderEl.parentNode === el) {
+      insertIndex = 0;
+      for (const c of el.children) {
+        if (c === placeholderEl) break;
+        if (c.classList && c.classList.contains('img-card') && c.style.display !== 'none') insertIndex++;
+      }
+    } else {
+      insertIndex = 1e9;  // fallback: end
+    }
+    removePlaceholder();
+    moveImage(imgId, targetTierId, insertIndex);
+  });
+}
+
+// ===== Operations =====
+function removeFromAny(imgId) {
+  for (const tier of state.tiers) {
+    const i = tier.imageIds.indexOf(imgId);
+    if (i !== -1) { tier.imageIds.splice(i, 1); return; }
+  }
+  const j = state.pool.indexOf(imgId);
+  if (j !== -1) state.pool.splice(j, 1);
+}
+
+function moveImage(imgId, targetTierId, insertIndex) {
+  removeFromAny(imgId);
+  const target = targetTierId === 'pool'
+    ? state.pool
+    : state.tiers.find(t => t.id === targetTierId)?.imageIds;
+  if (!target) return;
+  const idx = Math.min(Math.max(insertIndex, 0), target.length);
+  target.splice(idx, 0, imgId);
+  render();
+  scheduleSave();
+}
+
+function removeImage(imgId) {
+  removeFromAny(imgId);
+  const img = state.images[imgId];
+  if (img && img.url) URL.revokeObjectURL(img.url);
+  delete state.images[imgId];
+  render();
+  scheduleSave();
+}
+
+function addTier() {
+  const palette = ['#ff7f7f','#ffbf7f','#ffdf7f','#ffff7f','#bfff7f','#7fff7f','#7fbfff','#bf7fff'];
+  const color = palette[state.tiers.length % palette.length];
+  state.tiers.push({ id: newId(), name: 'New', color, imageIds: [] });
+  render();
+  scheduleSave();
+}
+
+function deleteTier(tierId) {
+  const i = state.tiers.findIndex(t => t.id === tierId);
+  if (i === -1) return;
+  if (!confirm(`Delete tier "${state.tiers[i].name}"? Its images return to Unranked.`)) return;
+  // Move images back to pool
+  state.pool.push(...state.tiers[i].imageIds);
+  state.tiers.splice(i, 1);
+  render();
+  scheduleSave();
+}
+
+function moveTier(index, delta) {
+  const newIndex = index + delta;
+  if (newIndex < 0 || newIndex >= state.tiers.length) return;
+  const [t] = state.tiers.splice(index, 1);
+  state.tiers.splice(newIndex, 0, t);
+  render();
+  scheduleSave();
+}
+
+async function addFiles(files) {
+  const imgs = [...files].filter(f => f.type.startsWith('image/'));
+  if (imgs.length === 0) return;
+  for (const file of imgs) {
+    const id = newId();
+    const blob = file;
+    state.images[id] = { blob, name: file.name, url: URL.createObjectURL(blob) };
+    state.pool.push(id);
+  }
+  render();
+  scheduleSave();
+  showToast(`Added ${imgs.length} image${imgs.length === 1 ? '' : 's'}`);
+}
+
+// ===== Export to JPG =====
+function loadImageFromUrl(url) {
+  return new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = reject;
+    im.src = url;
+  });
+}
+
+function stripExt(name) {
+  const i = name.lastIndexOf('.');
+  return i > 0 ? name.slice(0, i) : name;
+}
+
+function drawBubble(ctx, ann, ix, iy, iw, ih) {
+  const fontPx = Math.max(14, Math.round(ih * 0.08));
+  const padX = Math.round(fontPx * 0.7);
+  const padY = Math.round(fontPx * 0.35);
+  const radius = Math.round(fontPx * 0.7);
+  ctx.save();
+  ctx.font = `600 ${fontPx}px -apple-system, BlinkMacSystemFont, Arial, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const maxTextW = iw - padX * 2 - 8;
+  const lines = wrapText(ctx, ann.text, maxTextW);
+  const lineH = fontPx * 1.2;
+  const textW = Math.max(...lines.map(l => ctx.measureText(l).width));
+  const boxW = textW + padX * 2;
+  const boxH = lines.length * lineH + padY * 2;
+  let cx = ix + ann.x * iw;
+  let cy = iy + ann.y * ih;
+  // Keep bubble within image bounds
+  cx = Math.max(ix + boxW / 2, Math.min(ix + iw - boxW / 2, cx));
+  cy = Math.max(iy + boxH / 2, Math.min(iy + ih - boxH / 2, cy));
+  const bx = cx - boxW / 2, by = cy - boxH / 2;
+  // Bubble background
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+  roundRect(ctx, bx, by, boxW, boxH, radius);
+  ctx.fill();
+  // Text
+  ctx.fillStyle = '#fff';
+  ctx.shadowColor = 'rgba(0,0,0,0.5)';
+  ctx.shadowBlur = 2;
+  ctx.shadowOffsetY = 1;
+  const textStartY = cy - (lines.length - 1) * lineH / 2;
+  lines.forEach((line, li) => {
+    ctx.fillText(line, cx, textStartY + li * lineH);
+  });
+  ctx.restore();
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function wrapText(ctx, text, maxW) {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [''];
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const test = cur ? cur + ' ' + w : w;
+    if (ctx.measureText(test).width <= maxW) {
+      cur = test;
+    } else {
+      if (cur) lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+async function exportJPG() {
+  const PAD = 8;
+  const MIN_CONTENT_W = 800;
+  const BG = '#1a1a1a';
+
+  // Load all images first
+  const loaded = {};
+  const allIds = new Set();
+  state.tiers.forEach(t => t.imageIds.forEach(id => allIds.add(id)));
+  for (const id of allIds) {
+    loaded[id] = await loadImageFromUrl(state.images[id].url);
+  }
+
+  // Uniform height = tallest source image (preserves highest quality);
+  // each image scaled proportionally to that height.
+  let TARGET_H = 500;
+  for (const id of allIds) {
+    if (loaded[id].height > TARGET_H) TARGET_H = loaded[id].height;
+  }
+
+  // Compute layout, then scale down if it would exceed safe canvas dims.
+  // Safari caps canvas at ~16384px per side and ~16384² area; stay well under.
+  const MAX_SIDE = 14000;
+  const MAX_AREA = 200_000_000;
+
+  // Wrap a tier's images onto multiple lines when they exceed this width
+  // (scales with image height so it's "about 10 image-heights" wide).
+  function layoutFor(targetH) {
+    const labelW = Math.round(targetH * 1.5);
+    const maxLineW = Math.max(1800, targetH * 6);
+    const sW = {};
+    for (const id of allIds) {
+      const im = loaded[id];
+      sW[id] = Math.round(im.width * (targetH / im.height));
+    }
+    // For each tier, break images into lines that each fit under maxLineW
+    const tierLines = state.tiers.map(tier => {
+      const lines = [];
+      let cur = [];
+      let curW = PAD;
+      for (const id of tier.imageIds) {
+        const iw = sW[id];
+        if (cur.length > 0 && curW + iw + PAD > maxLineW) {
+          lines.push({ images: cur, width: curW });
+          cur = []; curW = PAD;
+        }
+        cur.push(id);
+        curW += iw + PAD;
+      }
+      if (cur.length > 0) lines.push({ images: cur, width: curW });
+      if (lines.length === 0) lines.push({ images: [], width: PAD });
+      return lines;
+    });
+    const tierHeights = tierLines.map(ls => ls.length * targetH + (ls.length + 1) * PAD);
+    const allLineWs = tierLines.flat().map(l => l.width);
+    const contentWv = Math.max(MIN_CONTENT_W, ...allLineWs);
+    const totalWv = labelW + contentWv;
+    const totalHv = tierHeights.reduce((a, b) => a + b, 0);
+    return { targetH, labelW, sW, tierLines, tierHeights, contentW: contentWv, totalW: totalWv, totalH: totalHv };
+  }
+
+  let L = layoutFor(TARGET_H);
+  const sideScale = Math.min(MAX_SIDE / L.totalW, MAX_SIDE / L.totalH, 1);
+  const areaScale = Math.sqrt(MAX_AREA / (L.totalW * L.totalH));
+  const scale = Math.min(sideScale, areaScale, 1);
+  if (scale < 1) {
+    TARGET_H = Math.max(40, Math.floor(TARGET_H * scale));
+    L = layoutFor(TARGET_H);
+  }
+  const { labelW: LABEL_W, sW: scaledW, tierLines, tierHeights, contentW, totalW, totalH } = L;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = totalW;
+  canvas.height = totalH;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, totalW, totalH);
+
+  let y = 0;
+  state.tiers.forEach((tier, i) => {
+    const tH = tierHeights[i];
+    // Label
+    ctx.fillStyle = tier.color;
+    ctx.fillRect(0, y, LABEL_W, tH);
+    ctx.fillStyle = '#111';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const maxLabelLineW = LABEL_W - 16;
+    const maxBlockH = tH - 16;
+    // Size label relative to a single image row, not the wrapped block, so
+    // multi-line tiers don't get giant labels.
+    let fontPx = Math.round(TARGET_H * 0.4);
+    let labelLines;
+    while (true) {
+      ctx.font = `700 ${fontPx}px -apple-system, BlinkMacSystemFont, Arial, sans-serif`;
+      labelLines = wrapText(ctx, tier.name, maxLabelLineW);
+      const widest = Math.max(...labelLines.map(l => ctx.measureText(l).width));
+      const blockH = labelLines.length * fontPx * 1.1;
+      if ((widest <= maxLabelLineW && blockH <= maxBlockH) || fontPx <= 14) break;
+      fontPx -= 2;
+    }
+    const lineH = fontPx * 1.1;
+    const startY = y + tH / 2 - (labelLines.length - 1) * lineH / 2;
+    labelLines.forEach((line, li) => {
+      ctx.fillText(line, LABEL_W / 2, startY + li * lineH);
+    });
+
+    // Row background
+    ctx.fillStyle = '#2c2c2c';
+    ctx.fillRect(LABEL_W, y, contentW, tH);
+
+    // Images: uniform height TARGET_H per line, wrapping across lines
+    let ly = y + PAD;
+    for (const line of tierLines[i]) {
+      let x = LABEL_W + PAD;
+      for (const id of line.images) {
+        const im = loaded[id];
+        const w = scaledW[id];
+        ctx.drawImage(im, x, ly, w, TARGET_H);
+        const ann = state.images[id].annotation;
+        if (ann && ann.text) drawBubble(ctx, ann, x, ly, w, TARGET_H);
+        x += w + PAD;
+      }
+      ly += TARGET_H + PAD;
+    }
+    y += tH;
+  });
+
+  // Highest quality JPEG
+  canvas.toBlob((blob) => {
+    if (!blob) {
+      console.error('toBlob returned null. Canvas size:', totalW, 'x', totalH);
+      showToast(`Export failed (canvas ${totalW}×${totalH} too large for browser)`);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    a.href = url;
+    a.download = `tierlist-${ts}.jpg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Exported (${totalW}×${totalH})`);
+  }, 'image/jpeg', 1.0);
+}
+
+// ===== Backup / restore =====
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+async function dataUrlToBlob(dataUrl) {
+  const res = await fetch(dataUrl);
+  return res.blob();
+}
+
+async function downloadBackup() {
+  showToast('Building backup...');
+  const out = {
+    version: 1,
+    tiers: state.tiers,
+    pool: state.pool,
+    images: {},
+  };
+  for (const id in state.images) {
+    const img = state.images[id];
+    out.images[id] = {
+      name: img.name,
+      type: img.blob.type,
+      dataUrl: await blobToDataUrl(img.blob),
+      annotation: img.annotation || null,
+    };
+  }
+  const blob = new Blob([JSON.stringify(out)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  a.href = url;
+  a.download = `tierlist-backup-${ts}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('Backup saved');
+}
+
+async function restoreBackup(file) {
+  let parsed;
+  try {
+    parsed = JSON.parse(await file.text());
+  } catch (e) {
+    alert('Not a valid backup file: ' + e.message);
+    return;
+  }
+  if (!parsed || !Array.isArray(parsed.tiers) || !Array.isArray(parsed.pool) || typeof parsed.images !== 'object') {
+    alert('Backup file is missing expected fields.');
+    return;
+  }
+  if (!confirm('Replace your current tier list with this backup? Current state will be lost.')) return;
+
+  // Release current blob URLs
+  for (const id in state.images) {
+    if (state.images[id].url) URL.revokeObjectURL(state.images[id].url);
+  }
+  // Rebuild state with blobs from data URLs
+  const newImages = {};
+  for (const id in parsed.images) {
+    const rec = parsed.images[id];
+    const blob = await dataUrlToBlob(rec.dataUrl);
+    newImages[id] = { blob, name: rec.name, url: URL.createObjectURL(blob), annotation: rec.annotation || null };
+  }
+  state = { tiers: parsed.tiers, pool: parsed.pool, images: newImages };
+  // Recompute nextId
+  let maxId = 0;
+  const scan = (s) => { const m = /^id_(\d+)$/.exec(s); if (m) maxId = Math.max(maxId, +m[1]); };
+  state.tiers.forEach(t => scan(t.id));
+  Object.keys(state.images).forEach(scan);
+  nextId = maxId + 1;
+
+  render();
+  scheduleSave();
+  showToast('Restored');
+}
+
+// ===== UI wiring =====
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => t.classList.remove('show'), 1500);
+}
+
+document.getElementById('addImagesBtn').addEventListener('click', () => {
+  document.getElementById('fileInput').click();
+});
+document.getElementById('fileInput').addEventListener('change', (e) => {
+  addFiles(e.target.files);
+  e.target.value = '';
+});
+document.getElementById('addTierBtn').addEventListener('click', addTier);
+document.getElementById('captionsBtn').addEventListener('click', () => {
+  let added = 0;
+  for (const id in state.images) {
+    const im = state.images[id];
+    if (im.annotation) continue;
+    const text = stripExt(im.name || '').trim();
+    if (!text) continue;
+    im.annotation = { text, x: 0.5, y: 0.85 };
+    added++;
+  }
+  if (added === 0) {
+    showToast('No uncaptioned images to populate');
+    return;
+  }
+  render();
+  scheduleSave();
+  showToast(`Captioned ${added} image${added === 1 ? '' : 's'}`);
+});
+document.getElementById('backupBtn').addEventListener('click', downloadBackup);
+document.getElementById('restoreBtn').addEventListener('click', () => {
+  document.getElementById('restoreInput').click();
+});
+document.getElementById('restoreInput').addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  if (f) restoreBackup(f);
+  e.target.value = '';
+});
+document.getElementById('exportBtn').addEventListener('click', exportJPG);
+document.getElementById('resetBtn').addEventListener('click', async () => {
+  if (!confirm('Delete all tiers and images? This cannot be undone.')) return;
+  for (const id in state.images) {
+    if (state.images[id].url) URL.revokeObjectURL(state.images[id].url);
+  }
+  freshState();
+  render();
+  scheduleSave();
+});
+
+// Global drag-drop of files onto the page
+let dragDepth = 0;
+const overlay = document.getElementById('dropOverlay');
+window.addEventListener('dragenter', (e) => {
+  if (!e.dataTransfer.types.includes('Files')) return;
+  dragDepth++;
+  overlay.classList.add('active');
+});
+window.addEventListener('dragleave', () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) overlay.classList.remove('active');
+});
+window.addEventListener('dragover', (e) => {
+  if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+});
+window.addEventListener('drop', (e) => {
+  dragDepth = 0;
+  overlay.classList.remove('active');
+  if (!e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
+  e.preventDefault();
+  addFiles(e.dataTransfer.files);
+});
+
+// ===== Boot =====
+(async () => {
+  try {
+    await loadState();
+  } catch (e) {
+    console.error('Load failed:', e);
+    freshState();
+  }
+  render();
+})();
+</script>
+</body>
+</html>
