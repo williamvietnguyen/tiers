@@ -644,13 +644,34 @@ async function addFiles(files) {
 }
 
 // ===== Export to JPG =====
-function loadImageFromUrl(url) {
-  return new Promise((resolve, reject) => {
-    const im = new Image();
-    im.onload = () => resolve(im);
-    im.onerror = reject;
-    im.src = url;
-  });
+// Decode just far enough to read intrinsic dimensions, then release the
+// bitmap immediately so we never hold more than one full-res decode at a time.
+async function getImageDims(blob) {
+  const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  const dims = { w: bmp.width, h: bmp.height };
+  bmp.close();
+  return dims;
+}
+
+// Decode + resize + draw a single image, then free it. Holding every
+// full-resolution image in memory at once (plus a large canvas) exhausts the
+// browser's canvas/texture memory, after which drawImage silently no-ops while
+// fillRect/fillText still work — the "grey tile, caption but no image" symptom.
+// createImageBitmap resizes during decode (one small bitmap in memory) and
+// close() frees it deterministically instead of waiting for GC.
+async function drawImageScaled(ctx, blob, dx, dy, dw, dh) {
+  dw = Math.round(dw); dh = Math.round(dh);
+  let bmp;
+  try {
+    bmp = await createImageBitmap(blob, {
+      resizeWidth: dw, resizeHeight: dh, resizeQuality: 'high',
+      imageOrientation: 'from-image',
+    });
+  } catch (_) {
+    bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  }
+  ctx.drawImage(bmp, dx, dy, dw, dh);
+  bmp.close();
 }
 
 function stripExt(name) {
@@ -729,25 +750,31 @@ async function exportJPG() {
   const MIN_CONTENT_W = 800;
   const BG = '#1a1a1a';
 
-  // Load all images first
-  const loaded = {};
+  // Read every image's intrinsic dimensions up front (needed for layout), but
+  // do NOT keep the decoded bitmaps around — see drawImageScaled for why.
+  const dims = {};
   const allIds = new Set();
   state.tiers.forEach(t => t.imageIds.forEach(id => allIds.add(id)));
   for (const id of allIds) {
-    loaded[id] = await loadImageFromUrl(state.images[id].url);
+    dims[id] = await getImageDims(state.images[id].blob);
   }
 
-  // Uniform height = tallest source image (preserves highest quality);
-  // each image scaled proportionally to that height.
-  let TARGET_H = 500;
+  // Uniform row height. Capped so a single very large image can't force every
+  // row up to its height, which would inflate the canvas past browser limits
+  // and make images render blank. 500px is a ~3x supersample of the 150px
+  // on-screen size — plenty crisp for export.
+  const MAX_TARGET_H = 500;
+  let TARGET_H = 40;
   for (const id of allIds) {
-    if (loaded[id].height > TARGET_H) TARGET_H = loaded[id].height;
+    if (dims[id].h > TARGET_H) TARGET_H = dims[id].h;
   }
+  TARGET_H = Math.min(TARGET_H, MAX_TARGET_H);
 
   // Compute layout, then scale down if it would exceed safe canvas dims.
-  // Safari caps canvas at ~16384px per side and ~16384² area; stay well under.
+  // Browsers silently stop drawing (blank regions) past their real limit
+  // rather than erroring, so stay conservatively under it on every side/area.
   const MAX_SIDE = 14000;
-  const MAX_AREA = 200_000_000;
+  const MAX_AREA = 120_000_000;
 
   // Wrap a tier's images onto multiple lines when they exceed this width
   // (scales with image height so it's "about 10 image-heights" wide).
@@ -756,8 +783,8 @@ async function exportJPG() {
     const maxLineW = Math.max(1800, targetH * 6);
     const sW = {};
     for (const id of allIds) {
-      const im = loaded[id];
-      sW[id] = Math.round(im.width * (targetH / im.height));
+      const d = dims[id];
+      sW[id] = Math.round(d.w * (targetH / d.h));
     }
     // For each tier, break images into lines that each fit under maxLineW
     const tierLines = state.tiers.map(tier => {
@@ -785,11 +812,14 @@ async function exportJPG() {
     return { targetH, labelW, sW, tierLines, tierHeights, contentW: contentWv, totalW: totalWv, totalH: totalHv };
   }
 
+  // Rescale until the layout genuinely fits: line-wrapping shifts when TARGET_H
+  // changes, so one pass can leave the new layout still over the limit.
   let L = layoutFor(TARGET_H);
-  const sideScale = Math.min(MAX_SIDE / L.totalW, MAX_SIDE / L.totalH, 1);
-  const areaScale = Math.sqrt(MAX_AREA / (L.totalW * L.totalH));
-  const scale = Math.min(sideScale, areaScale, 1);
-  if (scale < 1) {
+  for (let pass = 0; pass < 8; pass++) {
+    const sideScale = Math.min(MAX_SIDE / L.totalW, MAX_SIDE / L.totalH, 1);
+    const areaScale = Math.sqrt(MAX_AREA / (L.totalW * L.totalH));
+    const scale = Math.min(sideScale, areaScale, 1);
+    if (scale >= 1 || TARGET_H <= 40) break;
     TARGET_H = Math.max(40, Math.floor(TARGET_H * scale));
     L = layoutFor(TARGET_H);
   }
@@ -806,7 +836,8 @@ async function exportJPG() {
   ctx.fillRect(0, 0, totalW, totalH);
 
   let y = 0;
-  state.tiers.forEach((tier, i) => {
+  for (let i = 0; i < state.tiers.length; i++) {
+    const tier = state.tiers[i];
     const tH = tierHeights[i];
     // Label
     ctx.fillStyle = tier.color;
@@ -844,9 +875,8 @@ async function exportJPG() {
     for (const line of tierLines[i]) {
       let x = LABEL_W + PAD;
       for (const id of line.images) {
-        const im = loaded[id];
         const w = scaledW[id];
-        ctx.drawImage(im, x, ly, w, TARGET_H);
+        await drawImageScaled(ctx, state.images[id].blob, x, ly, w, TARGET_H);
         const ann = state.images[id].annotation;
         if (ann && ann.text) drawBubble(ctx, ann, x, ly, w, TARGET_H);
         x += w + PAD;
@@ -854,7 +884,7 @@ async function exportJPG() {
       ly += TARGET_H + PAD;
     }
     y += tH;
-  });
+  }
 
   // Highest quality JPEG
   canvas.toBlob((blob) => {
